@@ -2,6 +2,7 @@ import '../core/format.dart';
 import '../db/database.dart';
 import '../models/purchase.dart';
 import 'app_state.dart';
+import 'supplier_service.dart';
 
 class PurchaseService {
   /// WHERE clause for the month filter (yyyy-MM, null = all) and the search text.
@@ -14,9 +15,11 @@ class PurchaseService {
     }
     final t = q.trim();
     if (t.isNotEmpty) {
-      where.add('(p.name LIKE ? OR pu.supplier LIKE ? OR pu.bill_no LIKE ?)');
+      where.add(
+        '(p.name LIKE ? OR su.name LIKE ? OR pu.supplier LIKE ? OR pu.bill_no LIKE ?)',
+      );
       final like = '%$t%';
-      args.addAll([like, like, like]);
+      args.addAll([like, like, like, like]);
     }
     return (where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}', args);
   }
@@ -30,9 +33,12 @@ class PurchaseService {
     final f = _filter(month, q);
     final rows = await db.rawQuery(
       '''
-      SELECT pu.*, p.name AS product_name, p.packing AS packing
+      SELECT pu.id, pu.date, pu.product_id, pu.qty, pu.rate, pu.amount, pu.bill_no,
+             COALESCE(su.name, pu.supplier, '') AS supplier,
+             p.name AS product_name, p.packing AS packing
       FROM purchases pu
       JOIN products p ON p.id = pu.product_id
+      LEFT JOIN suppliers su ON su.id = pu.supplier_id
       ${f.$1}
       ORDER BY pu.date DESC, pu.id DESC
       LIMIT ?
@@ -48,9 +54,10 @@ class PurchaseService {
     final r = await db.rawQuery('''
       SELECT COALESCE(SUM(pu.amount), 0) AS total,
              COUNT(*) AS entries,
-             COUNT(DISTINCT LOWER(pu.supplier)) AS suppliers
+             COUNT(DISTINCT COALESCE(CAST(pu.supplier_id AS TEXT), LOWER(pu.supplier))) AS suppliers
       FROM purchases pu
       JOIN products p ON p.id = pu.product_id
+      LEFT JOIN suppliers su ON su.id = pu.supplier_id
       ${f.$1}
     ''', f.$2);
     return PurchaseStats(
@@ -70,20 +77,10 @@ class PurchaseService {
   }
 
   /// Supplier names used before (for the suggestion list).
-  static Future<List<String>> suppliers(String q) async {
-    final db = await AppDatabase.instance;
-    final r = await db.rawQuery(
-      '''
-      SELECT DISTINCT supplier FROM purchases
-      WHERE supplier IS NOT NULL AND supplier != '' AND supplier LIKE ?
-      ORDER BY supplier COLLATE NOCASE LIMIT 10
-    ''',
-      ['%${q.trim()}%'],
-    );
-    return [for (final x in r) x['supplier'] as String];
-  }
+  static Future<List<String>> suppliers(String q) => SupplierService.suggest(q);
 
   /// Saves one purchase and adds its quantity to the product stock (one transaction).
+  /// The supplier is created automatically when the name is new.
   static Future<void> add({
     required String date,
     required String supplier,
@@ -94,9 +91,11 @@ class PurchaseService {
   }) async {
     final db = await AppDatabase.instance;
     await db.transaction((txn) async {
+      final supplierId = await SupplierService.findOrCreate(txn, supplier);
       await txn.insert('purchases', {
         'date': date,
-        'supplier': supplier,
+        'supplier': SupplierService.cleanName(supplier),
+        'supplier_id': supplierId,
         'product_id': productId,
         'qty': qty,
         'rate': rate,

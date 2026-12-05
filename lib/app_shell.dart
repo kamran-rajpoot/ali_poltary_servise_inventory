@@ -9,6 +9,7 @@ import 'screens/new_invoice_screen.dart';
 import 'screens/products_screen.dart';
 import 'screens/purchases_screen.dart';
 import 'screens/reports_screen.dart';
+import 'screens/suppliers_screen.dart';
 import 'screens/users_screen.dart';
 import 'services/app_state.dart';
 import 'widgets/app_logo.dart';
@@ -35,6 +36,7 @@ class _AppShellState extends State<AppShell> {
     _MenuItem('Customers', Icons.people_outline),
     _MenuItem('New Invoice', Icons.receipt_long_outlined),
     _MenuItem('Purchases', Icons.local_shipping_outlined),
+    _MenuItem('Suppliers', Icons.store_outlined, adminOnly: true),
     _MenuItem('Low Stock', Icons.warning_amber_outlined),
     _MenuItem('Monthly Reports', Icons.bar_chart_outlined, adminOnly: true),
     _MenuItem('Users', Icons.manage_accounts_outlined, adminOnly: true),
@@ -83,6 +85,8 @@ class _AppShellState extends State<AppShell> {
         return const NewInvoiceScreen();
       case 'Purchases':
         return const PurchasesScreen();
+      case 'Suppliers':
+        return const SuppliersScreen();
       case 'Low Stock':
         return const LowStockScreen();
       case 'Monthly Reports':

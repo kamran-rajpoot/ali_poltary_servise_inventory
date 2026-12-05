@@ -108,13 +108,19 @@ class ReportService {
       [month],
     );
 
+    // Stock products are grouped by product, outside items by their name
     final tp = await db.rawQuery(
       '''
-      SELECT p.name AS name, p.packing AS packing,
+      SELECT CASE WHEN s.product_id IS NULL
+                  THEN COALESCE(s.item_name, 'Item') || ' (outside)'
+                  ELSE p.name END AS name,
+             COALESCE(p.packing, s.packing, '') AS packing,
              SUM(s.qty) AS q, SUM(s.amount) AS t
-      FROM sales s JOIN products p ON p.id = s.product_id
+      FROM sales s
+      LEFT JOIN products p ON p.id = s.product_id
       WHERE substr(s.date, 1, 7) = ?
-      GROUP BY p.id ORDER BY t DESC LIMIT 5
+      GROUP BY COALESCE(CAST(s.product_id AS TEXT), 'o:' || LOWER(TRIM(COALESCE(s.item_name, ''))))
+      ORDER BY t DESC LIMIT 5
     ''',
       [month],
     );

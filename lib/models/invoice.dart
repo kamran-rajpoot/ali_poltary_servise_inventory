@@ -1,6 +1,7 @@
 /// One item of an invoice, ready to be saved.
+/// [productId] is null for an "outside item" (not in stock).
 class InvoiceLineInput {
-  final int productId;
+  final int? productId;
   final String name;
   final String packing;
   final double qty;
@@ -12,6 +13,8 @@ class InvoiceLineInput {
     required this.qty,
     required this.rate,
   });
+
+  bool get isOutside => productId == null;
 }
 
 /// Thrown when a product does not have enough stock. Nothing is saved.

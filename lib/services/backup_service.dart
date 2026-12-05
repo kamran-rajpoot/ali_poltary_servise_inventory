@@ -26,7 +26,7 @@ class BackupException implements Exception {
 class BackupService {
   static const _prefix = 'aps-backup-';
   static const _safetyPrefix = 'before-restore-';
-  static const _supportedVersion = 3; // same number as in AppDatabase
+  static const _supportedVersion = 4; // same number as in AppDatabase
   static const _tables = [
     'products',
     'customers',

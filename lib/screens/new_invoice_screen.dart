@@ -12,22 +12,37 @@ import '../services/product_service.dart';
 import '../widgets/low_stock_dialog.dart';
 import 'invoice_preview_page.dart';
 
+/// One invoice row. A normal row uses a stock product.
+/// An "outside" row is typed by hand: it is not in stock.
 class _Line {
   final Key key = UniqueKey();
+  final bool outside;
   Product? product;
   String typed = '';
+  final TextEditingController nameCtl = TextEditingController();
+  final TextEditingController packingCtl = TextEditingController();
   final TextEditingController qtyCtl = TextEditingController();
   final TextEditingController rateCtl = TextEditingController();
+
+  _Line({this.outside = false});
 
   double get qtyVal =>
       double.tryParse(qtyCtl.text.trim().replaceAll(',', '')) ?? 0;
   double get rateVal =>
       double.tryParse(rateCtl.text.trim().replaceAll(',', '')) ?? 0;
   double get amount => round2(qtyVal * rateVal);
-  bool get isEmpty =>
-      product == null && typed.trim().isEmpty && qtyCtl.text.trim().isEmpty;
+
+  String get outsideName => nameCtl.text.trim().replaceAll(RegExp(r'\s+'), ' ');
+
+  bool get isEmpty => outside
+      ? (nameCtl.text.trim().isEmpty &&
+            qtyCtl.text.trim().isEmpty &&
+            rateCtl.text.trim().isEmpty)
+      : (product == null && typed.trim().isEmpty && qtyCtl.text.trim().isEmpty);
 
   void dispose() {
+    nameCtl.dispose();
+    packingCtl.dispose();
     qtyCtl.dispose();
     rateCtl.dispose();
   }
@@ -119,8 +134,19 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen> {
       final l = _lines[i];
       if (l.isEmpty) continue;
       final row = i + 1;
+
+      if (l.outside) {
+        if (l.outsideName.isEmpty) {
+          return 'Row $row: enter the name of the outside item.';
+        }
+        if (l.qtyVal <= 0) return 'Row $row: enter a quantity greater than 0.';
+        if (l.rateVal <= 0) return 'Row $row: enter a rate greater than 0.';
+        continue;
+      }
+
       if (l.product == null) {
-        return 'Row $row: choose the product from the suggestion list.';
+        return 'Row $row: choose the product from the suggestion list, '
+            'or use "Add Outside Item" for something that is not in stock.';
       }
       if (l.qtyVal <= 0) return 'Row $row: enter a quantity greater than 0.';
       if (l.rateVal <= 0) return 'Row $row: enter a rate greater than 0.';
@@ -157,13 +183,22 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen> {
         paid: _paidVal,
         lines: [
           for (final l in used)
-            InvoiceLineInput(
-              productId: l.product!.id!,
-              name: l.product!.name,
-              packing: l.product!.packing,
-              qty: l.qtyVal,
-              rate: l.rateVal,
-            ),
+            if (l.outside)
+              InvoiceLineInput(
+                productId: null,
+                name: l.outsideName,
+                packing: l.packingCtl.text.trim(),
+                qty: l.qtyVal,
+                rate: l.rateVal,
+              )
+            else
+              InvoiceLineInput(
+                productId: l.product!.id!,
+                name: l.product!.name,
+                packing: l.product!.packing,
+                qty: l.qtyVal,
+                rate: l.rateVal,
+              ),
         ],
       );
       if (!mounted) return;
@@ -391,6 +426,7 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen> {
 
   Widget _lineRow(int i) {
     final l = _lines[i];
+    if (l.outside) return _outsideRow(i);
     final over = l.product != null && l.qtyVal > l.product!.stockQty;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -410,6 +446,80 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen> {
                 hintText: 'Qty',
                 errorText: over ? 'Max ${qty(l.product!.stockQty)}' : null,
               ),
+              onChanged: (_) => setState(() {}),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 2,
+            child: TextField(
+              controller: l.rateCtl,
+              keyboardType: TextInputType.number,
+              inputFormatters: _decimal,
+              decoration: const InputDecoration(hintText: 'Rate'),
+              onChanged: (_) => setState(() {}),
+            ),
+          ),
+          Expanded(
+            flex: 2,
+            child: Text(
+              l.amount == 0 ? '' : rs(l.amount),
+              textAlign: TextAlign.right,
+            ),
+          ),
+          IconButton(
+            tooltip: 'Remove row',
+            onPressed: _lines.length == 1 ? null : () => _removeLine(i),
+            icon: const Icon(Icons.close, size: 18),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Row for an item that is not in stock: everything is typed by hand.
+  Widget _outsideRow(int i) {
+    final l = _lines[i];
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF8E6),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 36,
+            child: Text('${i + 1}', textAlign: TextAlign.center),
+          ),
+          Expanded(
+            flex: 5,
+            child: TextField(
+              controller: l.nameCtl,
+              decoration: const InputDecoration(
+                hintText: 'Outside item name',
+                prefixIcon: Icon(Icons.local_shipping_outlined, size: 18),
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 2,
+            child: TextField(
+              controller: l.packingCtl,
+              decoration: const InputDecoration(hintText: 'Packing'),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 2,
+            child: TextField(
+              controller: l.qtyCtl,
+              keyboardType: TextInputType.number,
+              inputFormatters: _decimal,
+              decoration: const InputDecoration(hintText: 'Qty'),
               onChanged: (_) => setState(() {}),
             ),
           ),
@@ -546,6 +656,7 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen> {
                               _headCell('Product Name', 5),
                               const SizedBox(width: 8),
                               _headCell('Packing', 2),
+                              const SizedBox(width: 8),
                               _headCell('Qty', 2),
                               const SizedBox(width: 8),
                               _headCell('Rate', 2),
@@ -559,13 +670,36 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen> {
                               children: [
                                 for (var i = 0; i < _lines.length; i++)
                                   _lineRow(i),
-                                Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: TextButton.icon(
-                                    onPressed: () =>
-                                        setState(() => _lines.add(_Line())),
-                                    icon: const Icon(Icons.add),
-                                    label: const Text('Add Row'),
+                                const SizedBox(height: 4),
+                                Wrap(
+                                  spacing: 8,
+                                  children: [
+                                    TextButton.icon(
+                                      onPressed: () =>
+                                          setState(() => _lines.add(_Line())),
+                                      icon: const Icon(Icons.add),
+                                      label: const Text('Add Row'),
+                                    ),
+                                    TextButton.icon(
+                                      onPressed: () => setState(
+                                        () => _lines.add(_Line(outside: true)),
+                                      ),
+                                      icon: const Icon(
+                                        Icons.local_shipping_outlined,
+                                      ),
+                                      label: const Text('Add Outside Item'),
+                                    ),
+                                  ],
+                                ),
+                                const Padding(
+                                  padding: EdgeInsets.fromLTRB(4, 4, 4, 0),
+                                  child: Text(
+                                    'Outside item = something you get from outside for the customer. It is not in stock, so stock is not checked or reduced, '
+                                    'but it is saved on the invoice and in the customer\'s account.',
+                                    style: TextStyle(
+                                      color: AppColors.muted,
+                                      fontSize: 12,
+                                    ),
                                   ),
                                 ),
                               ],

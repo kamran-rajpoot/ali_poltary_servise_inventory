@@ -255,36 +255,36 @@ class _LoginScreenState extends State<LoginScreen> {
                     // Visible only while developing (debug mode)
                     if (kDebugMode) ...[
                       const Divider(height: 32),
-                      FutureBuilder<List<AppUser>>(
-                        future: _users,
-                        builder: (_, s) {
-                          final list = s.data ?? const <AppUser>[];
-                          return Text(
-                            list.isEmpty
-                                ? 'Developer: there are no users in this database.'
-                                : 'Developer: users in this database: ${list.map((u) => '${u.username} (${u.roleLabel}${u.active ? '' : ', disabled'})').join(', ')}',
-                            style: const TextStyle(
-                              color: AppColors.muted,
-                              fontSize: 12,
-                            ),
-                          );
-                        },
-                      ),
-                      TextButton(
-                        onPressed: _busy ? null : _devReset,
-                        child: const Text(
-                          'Developer: reset password for the username above',
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: _busy ? null : _devWipe,
-                        style: TextButton.styleFrom(
-                          foregroundColor: AppColors.dangerDark,
-                        ),
-                        child: const Text(
-                          'Developer: erase ALL data and start fresh',
-                        ),
-                      ),
+                      // FutureBuilder<List<AppUser>>(
+                      //   future: _users,
+                      //   builder: (_, s) {
+                      //     final list = s.data ?? const <AppUser>[];
+                      //     return Text(
+                      //       list.isEmpty
+                      //           ? 'Developer: there are no users in this database.'
+                      //           : 'Developer: users in this database: ${list.map((u) => '${u.username} (${u.roleLabel}${u.active ? '' : ', disabled'})').join(', ')}',
+                      //       style: const TextStyle(
+                      //         color: AppColors.muted,
+                      //         fontSize: 12,
+                      //       ),
+                      //     );
+                      //   },
+                      // ),
+                      // TextButton(
+                      //   onPressed: _busy ? null : _devReset,
+                      //   child: const Text(
+                      //     // 'Developer: reset password for the username above',
+                      //   ),
+                      // ),
+                      // TextButton(
+                      //   onPressed: _busy ? null : _devWipe,
+                      //   style: TextButton.styleFrom(
+                      //     foregroundColor: AppColors.dangerDark,
+                      //   ),
+                      //   child: const Text(
+                      //     'Developer: erase ALL data and start fresh',
+                      //   ),
+                      // ),
                     ],
                   ],
                 ),

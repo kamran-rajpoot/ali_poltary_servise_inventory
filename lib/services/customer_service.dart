@@ -123,6 +123,7 @@ class CustomerService {
   }
 
   /// Ledger lines (oldest first) with a running balance.
+  /// A purchase line also lists the items, outside items are marked "(outside)".
   static Future<List<LedgerEntry>> ledger(int customerId) async {
     final db = await AppDatabase.instance;
     final c = await get(customerId);
@@ -140,6 +141,26 @@ class CustomerService {
       where: 'customer_id = ?',
       whereArgs: [customerId],
     );
+
+    // Item names for each invoice of this customer
+    final lines = await db.rawQuery(
+      '''
+      SELECT s.invoice_no AS invoice_no, s.qty AS qty, s.is_outside AS is_outside,
+             COALESCE(p.name, s.item_name, 'Item') AS name
+      FROM sales s
+      LEFT JOIN products p ON p.id = s.product_id
+      WHERE s.customer_id = ?
+      ORDER BY s.id
+    ''',
+      [customerId],
+    );
+    final items = <String, List<String>>{};
+    for (final r in lines) {
+      final tag = (r['is_outside'] as num) == 1 ? ' (outside)' : '';
+      items
+          .putIfAbsent(r['invoice_no'] as String, () => [])
+          .add('${r['name']}$tag x${qty(r['qty'] as num)}');
+    }
 
     final raw = <_Raw>[
       for (final s in sales)
@@ -182,10 +203,13 @@ class CustomerService {
     for (final r in raw) {
       if (r.kind == 0) {
         bal += r.amount;
+        final list = items[r.invoiceNo];
         out.add(
           LedgerEntry(
             date: r.date,
-            description: 'Purchase',
+            description: (list == null || list.isEmpty)
+                ? 'Purchase'
+                : 'Purchase: ${list.join(', ')}',
             invoiceNo: r.invoiceNo,
             purchased: r.amount,
             balance: bal,

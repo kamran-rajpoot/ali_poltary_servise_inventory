@@ -9,12 +9,13 @@ class InvoiceDataService {
     final db = await AppDatabase.instance;
     final rows = await db.rawQuery(
       '''
-      SELECT s.*, p.name AS product_name,
+      SELECT s.*,
+             COALESCE(p.name, s.item_name, 'Item') AS product_name,
              c.name AS customer_name,
              c.address AS customer_address,
              c.phone AS customer_phone
       FROM sales s
-      JOIN products p ON p.id = s.product_id
+      LEFT JOIN products p ON p.id = s.product_id
       JOIN customers c ON c.id = s.customer_id
       WHERE s.invoice_no = ?
       ORDER BY s.id

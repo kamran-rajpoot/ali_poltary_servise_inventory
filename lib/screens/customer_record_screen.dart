@@ -5,6 +5,7 @@ import '../core/theme.dart';
 import '../db/database.dart';
 import '../models/customer.dart';
 import '../services/customer_service.dart';
+import 'customer_statement_page.dart';
 import 'customers_screen.dart';
 import 'invoice_preview_page.dart';
 
@@ -134,7 +135,7 @@ class _CustomerRecordScreenState extends State<CustomerRecordScreen> {
 
   /// Print and PDF buttons, shown only on Purchase (invoice) rows.
   Widget _invoiceButtons(LedgerEntry e) {
-    if (e.description != 'Purchase' || e.invoiceNo.isEmpty) {
+    if (e.purchased <= 0 || e.invoiceNo.isEmpty) {
       return const SizedBox(width: 170);
     }
     return SizedBox(
@@ -198,6 +199,13 @@ class _CustomerRecordScreenState extends State<CustomerRecordScreen> {
                 onPressed: _edit,
                 icon: const Icon(Icons.edit_outlined, size: 18),
                 label: const Text('Edit'),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: () =>
+                    openCustomerStatement(context, widget.customerId),
+                icon: const Icon(Icons.description_outlined, size: 18),
+                label: const Text('Print Statement'),
               ),
               const SizedBox(width: 8),
               FilledButton.icon(

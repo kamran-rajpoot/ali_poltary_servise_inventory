@@ -5,7 +5,9 @@ import 'app_state.dart';
 
 class InvoiceService {
   /// Saves a sale in ONE transaction: invoice rows, stock reduction and the
-  /// "Paid Now" payment. If anything fails, nothing is saved.
+  /// "Paid Now" payment. Outside items are saved on the invoice and in the
+  /// customer's account, but their stock is not checked or reduced.
+  /// If anything fails, nothing is saved.
   static Future<SaveResult> save({
     required int customerId,
     required String date,
@@ -38,19 +40,23 @@ class InvoiceService {
       for (final l in lines) {
         final amount = round2(l.qty * l.rate);
 
-        // Reduce stock only if there is enough of it
-        final changed = await txn.rawUpdate(
-          'UPDATE products SET stock_qty = stock_qty - ? '
-          'WHERE id = ? AND stock_qty >= ?',
-          [l.qty, l.productId, l.qty],
-        );
-        if (changed == 0) throw InsufficientStockException(l.name);
+        if (!l.isOutside) {
+          // Reduce stock only if there is enough of it
+          final changed = await txn.rawUpdate(
+            'UPDATE products SET stock_qty = stock_qty - ? '
+            'WHERE id = ? AND stock_qty >= ?',
+            [l.qty, l.productId, l.qty],
+          );
+          if (changed == 0) throw InsufficientStockException(l.name);
+        }
 
         await txn.insert('sales', {
           'invoice_no': invoiceNo,
           'date': date,
           'customer_id': customerId,
           'product_id': l.productId,
+          'item_name': l.isOutside ? l.name : null,
+          'is_outside': l.isOutside ? 1 : 0,
           'packing': l.packing,
           'qty': l.qty,
           'rate': l.rate,
@@ -77,14 +83,21 @@ class InvoiceService {
 
     await refreshLowStock();
 
-    // Products of this invoice that are now low
-    final ids = lines.map((l) => l.productId).toSet().toList();
-    final marks = List.filled(ids.length, '?').join(',');
-    final low = await db.rawQuery(
-      'SELECT id, name, category, packing, stock_qty, low_stock_limit '
-      'FROM products WHERE id IN ($marks) AND stock_qty <= low_stock_limit',
-      ids,
-    );
+    // Stock products of this invoice that are now low
+    final ids = lines
+        .where((l) => !l.isOutside)
+        .map((l) => l.productId!)
+        .toSet()
+        .toList();
+    List<Map<String, Object?>> low = [];
+    if (ids.isNotEmpty) {
+      final marks = List.filled(ids.length, '?').join(',');
+      low = await db.rawQuery(
+        'SELECT id, name, category, packing, stock_qty, low_stock_limit '
+        'FROM products WHERE id IN ($marks) AND stock_qty <= low_stock_limit',
+        ids,
+      );
+    }
 
     return SaveResult(
       invoiceNo: invoiceNo,
